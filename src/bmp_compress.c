@@ -5,6 +5,8 @@
 
 #include "types.h"
 #include "bmp_compress.h"
+#include "compression_report.h"
+#include "path_utils.h"
 
 //Reads pixel data from a BMP file row by row, handles padding, and stores image pixels in correct order (top-down or bottom-up).                               
 static int readGrayscalePixels(FILE *fp, unsigned char *imageData,    
@@ -175,101 +177,6 @@ static int openGrayscaleBMP(const char *filename,
     return 1;
 }
 
-long getFileSize(const char *filename) {
-    FILE *fp = fopen(filename, "rb");
-    if (!fp) 
-    {
-        return 0;
-    }
-    fseek(fp, 0, SEEK_END);
-    long size = ftell(fp);
-    fclose(fp);
-    return size;
-}
-
-static void printResultsBox(const char *title,const char *outFile,
-                             const char *decFile, long origSize, 
-                             long compSize,long decSize)
-
-{
-
-    double reduction = 0.0;
-    if (origSize > 0 && compSize < origSize) 
-    {
-       reduction = (1.0 - (double)compSize / origSize) * 100.0;
-    }
-
-     double ratio = 1.0;
-     if (compSize > 0)
-      {
-        ratio = (double)origSize / compSize;
-      }
-
-    int filled = (int)(reduction / 10.0);   //rating'****'
-    if (filled > 10) 
-        filled = 10;
-    if (filled <  0) 
-        filled = 0;
-
-   char bar[11];
-   for (int i = 0; i < 10; i++)
-    {
-       if (i < filled) {
-           bar[i] = '#';
-        }    
-         else
-          {
-            bar[i] = '-';
-         }
-    }
-
-    bar[10] = '\0';
-
-    const char *stars, *verdict;
-    if(reduction >= 85) 
-     { 
-        stars = "*****";
-        verdict = "EXCELLENT";
-     }
-    else if(reduction >= 70) 
-      {
-         stars = "**** ";
-         verdict = "GREAT"; 
-        }
-    else if(reduction >= 50)
-        {
-         stars = "***  ";
-         verdict = "GOOD";
-         }
-    else if(reduction >= 30)
-     { 
-        stars = "**   ";
-       verdict = "FAIR"; 
-    }
-    else                     
-     { 
-        stars = "*    ";
-        verdict = "LOW";
-     }
-
-    printf("\n");
-    printf("+---------------------------------------------------------------+\n");
-    printf("| %-58s    |\n", title);
-    printf("+---------------------------------------------------------------+\n");
-    printf("| Output File      : %-43s|\n", outFile);
-    printf("+---------------------------------------------------------------+\n");
-    printf("| Original Size    : %-5ld bytes                                |\n", origSize);
-    printf("| Compressed       : %-5ld bytes                                |\n", compSize);
-   // printf("| Decompressed     : %-5ld bytes                                |\n", decSize);
-    printf("+---------------------------------------------------------------+\n");
-    printf("| Space Saved      : %-6.2f%%  [%-10s]                      |\n", reduction, bar);
-    printf("| Ratio (OG/COMP)  : %-5.2f : 1                                  |\n", ratio);
-    printf("| Rating           : %-10s %-5s                           |\n", verdict, stars);
-    printf("+---------------------------------------------------------------+\n");
-    printf("| Decompressed     : %-43s|\n", decFile);
-    printf("+---------------------------------------------------------------+\n\n");
-}
-
 static void compressBMPBitPlaneMSB(const char *inputFile)    // MSB (lossy) compression
 {
     printf("\n=== BMP IMAGE COMPRESSION (MSB) ===\n");
@@ -283,6 +190,23 @@ static void compressBMPBitPlaneMSB(const char *inputFile)    // MSB (lossy) comp
 
     if (!openGrayscaleBMP(inputFile, &fh, &ih, &width, &height, &isBottomUp, &rowPadding))
         return;
+
+    char outFile[MAX_FILENAME];
+    char decFile[MAX_FILENAME];
+    if (!buildOutputPath(inputFile,
+                         IMAGE_OUTPUT_DIRECTORY,
+                         "_compressed.bps",
+                         outFile,
+                         sizeof(outFile)) ||
+        !buildOutputPath(inputFile,
+                         IMAGE_OUTPUT_DIRECTORY,
+                         "_decompressed.bmp",
+                         decFile,
+                         sizeof(decFile)))
+    {
+        printf("Output path is too long.\n");
+        return;
+    }
 
     int imageSize = width * height;
     printf("Image infos:\n");
@@ -335,13 +259,6 @@ static void compressBMPBitPlaneMSB(const char *inputFile)    // MSB (lossy) comp
     }
 
     /* Write compressed file: width + height + packed bits */
-    char outFile[MAX_FILENAME];
-    strcpy(outFile, inputFile);
-    char *dot = strrchr(outFile, '.');
-    if (dot)
-     *dot = '\0';
-    strcat(outFile, "_compressed.bps");
-
     fp = fopen(outFile, "wb");
     fwrite(&width,  sizeof(int), 1, fp);
     fwrite(&height, sizeof(int), 1, fp);
@@ -349,7 +266,6 @@ static void compressBMPBitPlaneMSB(const char *inputFile)    // MSB (lossy) comp
     fclose(fp);
 
     /* Step 3: decompress*/
-    unsigned char *unpackedMSB   = (unsigned char *)malloc(imageSize);
     unsigned char *reconstructed = (unsigned char *)calloc(imageSize, 1);
 
     for (int i = 0; i < imageSize; i++) 
@@ -364,20 +280,11 @@ static void compressBMPBitPlaneMSB(const char *inputFile)    // MSB (lossy) comp
        }
 
        int bit = value % 2;
-       unpackedMSB[i] = bit;
-
         if (bit == 1)
            reconstructed[i] = 128;
         else
             reconstructed[i] = 0;
     }
-
-    char decFile[MAX_FILENAME];
-    strcpy(decFile, inputFile);
-    dot = strrchr(decFile, '.');
-    if (dot) 
-        *dot = '\0';
-    strcat(decFile, "_decompressed.bmp");
 
     writeGrayscaleBMP(decFile, reconstructed, width, height, isBottomUp);
 
@@ -385,15 +292,17 @@ static void compressBMPBitPlaneMSB(const char *inputFile)    // MSB (lossy) comp
     long compSize = (long)(sizeof(int) * 2) + packedSize;
     //int rowPad = (4 - (width % 4)) % 4;
    // long decSize = sizeof(BMPFileHeader) + sizeof(BMPInfoHeader) + 1024 + (long)(width + rowPad) * height;
-    long decSize = getFileSize(decFile);
-    printResultsBox("COMPRESSION SUMMARY  (MSB - LOSSY)",
-                    outFile, decFile,origSize, 
-                    compSize,decSize);
+    long decSize = fileSizeInBytes(decFile);
+    printCompressionReport("COMPRESSION SUMMARY (MSB - LOSSY)",
+                           outFile,
+                           decFile,
+                           origSize,
+                           compSize,
+                           decSize);
 
     free(imageData); 
     free(msbPlane);
     free(packed);
-    free(unpackedMSB); 
     free(reconstructed);
 }
 
@@ -410,6 +319,23 @@ static void compressBMPBitPlaneFull(const char *inputFile)  //full bit compressi
     if (!openGrayscaleBMP(inputFile, &fh, &ih, &width, &height, &isBottomUp, &rowPadding))
         return;
 
+    char outFile[MAX_FILENAME];
+    char decFile[MAX_FILENAME];
+    if (!buildOutputPath(inputFile,
+                         IMAGE_OUTPUT_DIRECTORY,
+                         "_full_compressed.bps",
+                         outFile,
+                         sizeof(outFile)) ||
+        !buildOutputPath(inputFile,
+                         IMAGE_OUTPUT_DIRECTORY,
+                         "_full_decompressed.bmp",
+                         decFile,
+                         sizeof(decFile)))
+    {
+        printf("Output path is too long.\n");
+        return;
+    }
+
     int imageSize = width * height;
 
     FILE *fp = fopen(inputFile, "rb");
@@ -419,31 +345,16 @@ static void compressBMPBitPlaneFull(const char *inputFile)  //full bit compressi
     fread(palette, 1, 1024, fp);
 
     unsigned char *imageData = (unsigned char *)malloc(imageSize);
-    for (int i = 0; i < height; i++) 
+    if (!readGrayscalePixels(fp, imageData, width, height, isBottomUp,
+                             rowPadding, fh.bfOffBits))
     {
-       int row;
+        fclose(fp);
+        free(imageData);
+        return;
+    }
+    fclose(fp);
 
-       if (isBottomUp) 
-       {
-          row = height - 1 - i;
-       }
-        else
-         {
-           row = i;
-          }
-        fread(imageData + row * width, 1, width, fp);
-        fseek(fp, rowPadding, SEEK_CUR);
-   }
-   fclose(fp);
-//     FILE *fp = fopen(inputFile, "rb");
-// unsigned char *imageData = (unsigned char *)malloc(imageSize);
-// if (!readGrayscalePixels(fp, imageData, width, height, isBottomUp, rowPadding, fh.bfOffBits))
-// {
-//     fclose(fp);
-//     free(imageData);
-//     return;
-// }
-//      fclose(fp);    /* Step 1: extract all 8 bit-planes */
+    /* Step 1: extract all 8 bit-planes */
      unsigned char *bitPlanes[8];
 
      for (int p = 0; p < 8; p++)
@@ -479,12 +390,6 @@ static void compressBMPBitPlaneFull(const char *inputFile)  //full bit compressi
 }
 
     /* Writing the compressed file */
-    char outFile[MAX_FILENAME];
-    strcpy(outFile, inputFile);
-    char *dot = strrchr(outFile, '.');
-    if (dot) *dot = '\0';
-    strcat(outFile, "_full_compressed.bps");
-
     fp = fopen(outFile, "wb");
     fwrite(&width,    sizeof(int), 1, fp);
     fwrite(&height,   sizeof(int), 1, fp);
@@ -516,24 +421,17 @@ static void compressBMPBitPlaneFull(const char *inputFile)  //full bit compressi
         }
     }
 
-    char decFile[MAX_FILENAME];
-    strcpy(decFile, inputFile);
-    dot = strrchr(decFile, '.');
-    if (dot) 
-      {
-         *dot = '\0';
-      }
-    strcat(decFile, "_full_decompressed.bmp");
-
     writeGrayscaleBMP(decFile, reconstructed, width, height, isBottomUp);
 
     long origSize = fh.bfSize;
     long compSize = (long)(sizeof(int) * 2) + totalPacked;
-     int rowPad2 = (4 - (width % 4)) % 4;
-    //long decSize2 = sizeof(BMPFileHeader) + sizeof(BMPInfoHeader) + 1024 + (long)(width + rowPad2) * height;
-    long decSize2= getFileSize(decFile);
-    printResultsBox("COMPRESSION SUMMARY  (FULL - LOSSLESS)",
-                    outFile, decFile, origSize, compSize,decSize2);
+    long decSize = fileSizeInBytes(decFile);
+    printCompressionReport("COMPRESSION SUMMARY (FULL - LOSSLESS)",
+                           outFile,
+                           decFile,
+                           origSize,
+                           compSize,
+                           decSize);
 
     free(imageData);
     for (int p = 0; p < 8; p++) 
@@ -545,6 +443,8 @@ static void compressBMPBitPlaneFull(const char *inputFile)  //full bit compressi
 // Public entry point
 void processBMPFile(const char *fileName, int operation)
 {
+    (void)operation;
+
     /* Compression */
     int choice;
     printf("\n  +-------------------------------------------+\n");

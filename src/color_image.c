@@ -4,6 +4,7 @@
 
 #include "types.h"
 #include "color_image.h"
+#include "path_utils.h"
 
 static void freeChannels(ColorImage *img)
 {
@@ -300,27 +301,10 @@ ColorImage *loadColorImage(const char *filename)
         return NULL;
     }
 
-   const char *ext = NULL;
-
-   for (int i = 0; filename[i] != '\0'; i++)
-      {
-        if (filename[i] == '.')
-           {
-             ext = &filename[i];
-           }
-       }
-
-    if (!ext)
-      {
-         printf("No file extension found\n");
-         return NULL;
-       } 
-
-    if (strcmp(ext, ".bmp") == 0 ||
-        strcmp(ext, ".BMP") == 0)
+    if (pathHasExtension(filename, ".bmp"))
         return load32BitBMP(filename);
 
-    printf("Unsupported image format: %s\n", ext);
+    printf("Unsupported image format: %s\n", filename);
     return NULL;
 }
 

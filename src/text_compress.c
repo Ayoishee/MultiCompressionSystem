@@ -5,6 +5,8 @@
 #include "types.h"
 #include "huffman.h"
 #include "text_compress.h"
+#include "compression_report.h"
+#include "path_utils.h"
 
 /* Converts a compressed bit-string back into the original text HF*/
 static int decodeBitString(const char *bits, int bitLen,
@@ -33,104 +35,6 @@ static int decodeBitString(const char *bits, int bitLen,
     return outIdx;
 }
 
-static void printResults(const char *title,
-                         const char *outFile, 
-                         const char *decFile,
-                         long origSize, 
-                         long compSize, 
-                         long decSize)
-{
-       double reduction;
-       double ratio;
-
-       if (origSize > 0 && compSize < origSize)
-         {
-            reduction = (1.0 - (double)compSize / origSize) * 100.0;
-          }
-      else
-         {
-            reduction = 0.0;
-         } 
-
-      if (compSize > 0)
-        {
-            ratio = (double)origSize / compSize;
-        }
-      else
-       {
-            ratio = 1.0;
-       }
-
-        int filled;
-        filled = (int)(reduction / 10.0);
-
-        if (filled > 10)
-         {
-           filled = 10;
-          }
-
-        if (filled < 0)
-         {
-           filled = 0;
-         }
-
-       char bar[11];
-       int i;
-      /* build progress bar */
-      for (i = 0; i < 10; i++)
-        {
-          if (i < filled)
-            {
-              bar[i] = '#';
-            }
-          else
-           {
-             bar[i] = '-';
-           }
-        }
-
-    bar[10] = '\0';
-
-    const char *stars, *verdict;
-    if (reduction >= 85) { 
-        stars = "* * * * *";
-        verdict = "EXCELLENT";
-     }
-    else if(reduction >= 70) { 
-        stars = "* * * * .";
-        verdict = "GREAT"; 
-    }
-    else if (reduction >= 50) { 
-        stars = "* * * . ."; 
-        verdict = "GOOD";
-     }
-    else if (reduction >= 30) {
-         stars = "* * . . .";
-        verdict = "FAIR";
-         }
-    else { 
-        stars = "* . . . ."; 
-        verdict = "LOW";
-     }
-
-    printf("\n");
-    printf("+-------------------------------------------------------------+\n");
-    printf("| %-58s  |\n", title);
-    printf("+-------------------------------------------------------------+\n");
-    printf("| Output File   : %-43s |\n", outFile);
-    printf("+-------------------------------------------------------------+\n");
-    printf("| Original Size : %-5ld  (bytes)                              |\n", origSize); //(-)left aligned
-    printf("| Compressed    : %-5ld  (bytes)                              |\n", compSize);
-    printf("| Decompressed  : %-5ld  (bytes)                              |\n", decSize);
-    printf("+-------------------------------------------------------------+\n");
-    printf("| Space Saved   : %-6.2f%%  [%-10s]                       |\n", reduction, bar);
-    printf("| Ratio(OG/COM) : %-10.2f : 1                              |\n", ratio);
-    printf("| Rating        : %-10s %-5s                        |\n", verdict, stars);
-    printf("+-------------------------------------------------------------+\n");
-    printf("| Decompressed : %-43s  |\n", decFile);
-    printf("+-------------------------------------------------------------+\n\n");
-}
-
 static void compressTextHuffman(const char *inputFile)
 {
     printf("\n=== TEXT FILE COMPRESSION ===\n");
@@ -155,6 +59,24 @@ static void compressTextHuffman(const char *inputFile)
         return;
     }
 
+    char outFile[MAX_FILENAME];
+    char decFile[MAX_FILENAME];
+    if (!buildOutputPath(inputFile,
+                         TEXT_OUTPUT_DIRECTORY,
+                         "_compressed.huff",
+                         outFile,
+                         sizeof(outFile)) ||
+        !buildOutputPath(inputFile,
+                         TEXT_OUTPUT_DIRECTORY,
+                         "_decompressed.txt",
+                         decFile,
+                         sizeof(decFile)))
+    {
+        printf("Output path is too long.\n");
+        fclose(fp);
+        return;
+    }
+
     unsigned char *text = (unsigned char *)malloc(fileSize);
     fread(text, 1, fileSize, fp);
     fclose(fp);
@@ -175,6 +97,8 @@ static void compressTextHuffman(const char *inputFile)
     if (!bitStr)
      {
        printf("Memory allocation failed\n");
+       freeHuffmanTree(root);
+       free(text);
        return;
      }
     bitStr[0] = '\0'; 
@@ -191,16 +115,6 @@ static void compressTextHuffman(const char *inputFile)
         }
     }
     
-    char outFile[MAX_FILENAME];
-    int k = 0;
-
-    while (inputFile[k] != '\0' && inputFile[k] != '.') {
-        outFile[k] = inputFile[k];
-        k++;
-    }
-    outFile[k] = '\0';
-    strcat(outFile, "_compressed.huff");
-
     fp = fopen(outFile, "wb");
 
     fwrite(&codeCount, sizeof(int), 1, fp);
@@ -234,27 +148,16 @@ static void compressTextHuffman(const char *inputFile)
                                  codes, codeCount,
                                  decoded, fileSize);
  
-     char decFile[MAX_FILENAME];
-     int m = 0;
-
-    while (inputFile[m] != '\0' && inputFile[m] != '.')
-     {
-        decFile[m] = inputFile[m];
-        m++;
-    }
-    decFile[m] = '\0';
-    strcat(decFile, "_decompressed.txt");
- 
     fp = fopen(decFile, "wb");
     fwrite(decoded, 1, decLen, fp);
     fclose(fp);
  
-    printResults("COMPRESSION SUMMARY (HUFFMAN CODING)",
-                 outFile,
-                 decFile,
-                 fileSize, 
-                 compBytes,
-                 decLen);
+    printCompressionReport("COMPRESSION SUMMARY (HUFFMAN CODING)",
+                           outFile,
+                           decFile,
+                           fileSize,
+                           compBytes,
+                           decLen);
  
     free(text);
     free(bitStr);

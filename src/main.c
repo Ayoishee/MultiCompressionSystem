@@ -6,6 +6,7 @@
 #include "text_compress.h"
 #include "bmp_compress.h"
 #include "dct_compress.h"
+#include "path_utils.h"
 
 static void stripNewline(char *s)
 {
@@ -40,17 +41,6 @@ static int isQuit(const char *s)
     return 0;
 }
 
-int hasExtension(const char *file, const char *ext)
-{
-    int lenFile = strlen(file);
-    int lenExt  = strlen(ext);
-
-    if (lenFile < lenExt) 
-       return 0;
-
-    return strcmp(file + lenFile - lenExt, ext) == 0;
-}
-
 static int getAlgorithm(const char *s)
 {
     if (strcmp(s, "1") == 0)
@@ -68,19 +58,11 @@ static int validFile(const char *file, int algo)
 {
     if (algo == 1) 
     {
-        return hasExtension(file, ".txt") || hasExtension(file, ".TXT");
+        return pathHasExtension(file, ".txt");
     }
 
-    if (algo == 2)
-     {
-        return hasExtension(file, ".bmp") || hasExtension(file, ".BMP");
-    }
-
-    if (algo == 3)
-     {
-        return hasExtension(file, ".bmp") ||
-               hasExtension(file, ".BMP");
-    }
+    if (algo == 2 || algo == 3)
+        return pathHasExtension(file, ".bmp");
 
     return 0;
 }
@@ -197,4 +179,3 @@ int main(void)
 
     return 0;
 }
-// gcc main.c types.c huffman.c text_compress.c bmp_compress.c color_image.c dct_compress.c -o compressor -lm

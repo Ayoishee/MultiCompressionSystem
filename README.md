@@ -1,147 +1,96 @@
 # Multi-Compression System in C
 
-A modular, algorithm-driven **file compression and decompression system** implemented in C, supporting both **text data** and **BMP image formats** through multiple specialized techniques.
+A modular compression and decompression project for text files and BMP images.
 
----
+## Features
 
-## Overview
+- Huffman coding for lossless text compression
+- MSB bit-plane compression for lossy 8-bit grayscale BMP compression
+- Full bit-plane compression for lossless 8-bit grayscale BMP compression
+- Discrete Cosine Transform (DCT) for lossy 24-bit and 32-bit BMP compression
+- Shared path handling and compression reporting utilities
 
-This project presents a unified framework that applies **appropriate compression algorithms based on input file type**, demonstrating practical implementation of core concepts from **data structures**, **algorithm design**, and **digital image processing**.
+## Project structure
 
-The system supports both **compression and decompression**, ensuring efficient storage and accurate data reconstruction.
-
----
-
-## Key Features
-
-* Multi-format support: **Text (.txt)** and **Bitmap Images (.bmp)**
-* Integration of multiple compression algorithms within a single system
-* Automated selection of compression technique based on file type
-* Lossless compression for text data using Huffman Coding
-* Modular and maintainable C codebase
-* Build automation using Makefile
-
----
-
-## Algorithms & Techniques
-
-### Huffman Coding (Text Compression)
-
-* Frequency-based encoding using binary tree construction
-* Generates optimal prefix codes
-* Ensures **lossless compression**
-
----
-
-### Bit Plane Slicing (8-bit BMP Images)
-
-* Decomposes image into individual bit planes
-* Supports:
-
-  * **MSB-based compression**
-  * **Full bit-plane slicing**
-* Enables efficient grayscale image handling
-
----
-
-### Discrete Cosine Transform (DCT) (32-bit BMP Images)
-
-* Converts spatial data into frequency components
-* Reduces high-frequency information
-* Inspired by standard image compression techniques
-
----
-
-## Project Structure
-
-```
-SPL-1/
-├── .github/                      # GitHub configuration (copilot-instructions.md)
-├── .vscode/                      # VS Code configuration
-├── Makefile                      # Build automation file
-├── README.md                     # Project documentation
-│
-├── Main Modules (Core Logic)
-│   ├── main.c                    # Entry point of the program
-│   ├── huffman.c / .h            # Huffman coding implementation
-│   ├── bmp_compress.c / .h       # Bit Plane Slicing logic
-│   ├── dct_compress.c / .h       # Discrete Cosine Transform logic
-│   ├── text_compress.c / .h      # Text compression interface
-│   └── color_image.c / .h        # Image processing utilities
-│
-├── Data Types & Utilities
-│   └── types.c / .h              # Common data structures and definitions
-│
-├── Build Artifacts (Generated Files)
-│   ├── *.o                       # Compiled object files
-│   └── compressor                # Final executable
-│
-└── Test / Data Files
-    ├── article.txt               # Sample text for testing
-    ├── lena.bmp                  # Sample image (grayscale)
-    ├── lena2.bmp                 # Additional test image
-    ├── lenaColor.jpg             # Reference image
-    └── output2.ppm               # Output test file
+```text
+MultiCompressionSystem/
+├── include/                 Public header files
+├── src/                     C implementation files
+├── tests/                   Small automated unit tests
+├── data/
+│   ├── input/
+│   │   ├── images/          Sample BMP inputs
+│   │   └── text/            Sample text inputs
+│   └── output/
+│       ├── images/          Generated image results
+│       └── text/            Generated text results
+├── build/                   Compiled files (ignored by Git)
+├── Makefile                 Build and test commands
+└── README.md
 ```
 
----
+Source files are grouped by responsibility:
 
-## Build & Execution
+- `huffman.c` and `text_compress.c`: text compression
+- `bmp_compress.c`: grayscale bit-plane compression
+- `color_image.c` and `dct_compress.c`: color image loading and DCT compression
+- `path_utils.c`: extension checks, output names, and file-size lookup
+- `compression_report.c`: one shared summary report for every algorithm
+- `types.c`: file-type detection and shared data types
 
-### Build using Makefile
+## Build
+
+Run these commands from the project root:
 
 ```bash
 make
 ```
 
-### Run the Program
+The executable is created at `build/compressor`.
+
+## Run
 
 ```bash
-./compressor
+make run
 ```
 
----
+When the program asks for a filename, use one of the sample paths, such as:
 
-## Technical Highlights
+```text
+data/input/text/article.txt
+data/input/images/lena.bmp
+data/input/images/hi.bmp
+```
 
-* Implementation of **tree-based encoding (Huffman)**
-* Low-level handling of **BMP file formats**
-* Application of **frequency-domain transformation (DCT)**
-* Clear separation of modules for scalability and maintainability
-* Use of **Makefile** for efficient build management
+New results are written into `data/output/text` or `data/output/images`, so the input folders remain clean.
 
----
+## Test
 
-## Limitations
+```bash
+make test
+```
 
-* Supports only `.txt` and `.bmp` formats for compression
-* Image processing restricted to:
+This checks the shared extension and output-path logic. To remove compiled files:
 
-  * 8-bit grayscale BMP
-  * 32-bit color BMP
-* DCT implementation is simplified and not fully JPEG-compliant
+```bash
+make clean
+```
 
----
+## Supported formats
 
-## Future Enhancements
+| Input | Algorithm | Behavior |
+|---|---|---|
+| `.txt` | Huffman coding | Lossless |
+| 8-bit `.bmp` | Bit-plane slicing | Lossy MSB or lossless full mode |
+| 24/32-bit `.bmp` | DCT | Lossy |
 
-* Extend support to additional formats (PNG, JPEG)
-* Integrate advanced algorithms (RLE, LZW)
-* Improve compression efficiency and performance
-* Add graphical user interface (GUI)
+## Current limitations
 
----
+- Only text and BMP inputs are supported.
+- The DCT implementation is educational and is not a JPEG encoder.
+- The program uses a terminal menu rather than command-line flags or a graphical interface.
 
 ## Author
 
-**Prottasha Saha Ayoishee**
-BSSE in Software Engineering
-University of Dhaka
-
----
-
-## Summary
-
-This project demonstrates the integration of multiple compression strategies within a single system, reflecting strong understanding of **algorithm design, file processing, and system-level programming in C**.
-
----
+Prottasha Saha Ayoishee<br>
+BSSE in Software Engineering, University of Dhaka

@@ -6,6 +6,8 @@
 #include "types.h"
 #include "color_image.h"
 #include "dct_compress.h"
+#include "compression_report.h"
+#include "path_utils.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -202,96 +204,6 @@ static DCTStats compressChannel(int **channel, int width, int height,
 
     return stats;
 }
-static void printResults(const char *title,
-                         const char *mode,
-                         const char *outFile,
-                         const char *decFile,
-                         long origSize,
-                         long compSize)
-{
-    double reduction = 0.0;
-
-    if (origSize > 0 && compSize < origSize) 
-    {
-        reduction = (1.0 - (double)compSize / origSize) * 100.0;
-    }
-
-     double ratio = 1.0;
-     if (compSize > 0)
-      {
-         ratio = (double)origSize / compSize;
-      }
-
-    int filled = (int)(reduction / 10.0);
-
-    if (filled > 10) 
-    {
-        filled = 10;
-    }
-    if (filled <  0) 
-    {
-        filled = 0;
-    }
-
-    char bar[11];
-    for (int i = 0; i < 10; i++)
-        {
-            if (i < filled) 
-            {
-                bar[i] = '*';
-            } 
-            else
-            {
-                bar[i] = ' ';
-            }
-        }
-    bar[10] = '\0';
- 
-    const char *stars, *verdict;
-    
-    if(reduction >= 85) 
-     { 
-        stars = "*****";
-        verdict = "EXCELLENT";
-     }
-    else if(reduction >= 70) 
-      {
-         stars = "**** ";
-         verdict = "GREAT"; 
-        }
-    else if(reduction >= 50)
-        {
-         stars = "***  ";
-         verdict = "GOOD";
-         }
-    else if(reduction >= 30)
-     { 
-        stars = "**   ";
-       verdict = "FAIR"; 
-    }
-    else                     
-     { 
-        stars = "*    ";
-        verdict = "LOW";
-     }
- 
-    printf("\n");
-    printf("+---------------------------------------------------------------+\n");
-    printf("| %-58s    |\n", title);
-    printf("+---------------------------------------------------------------+\n");
-    printf("| Output File  : %-43s    |\n", outFile);
-    printf("+---------------------------------------------------------------+\n");
-    printf("| Original Size: %-43ld    |\n", origSize);
-    printf("| Compressed   : %-43ld    |\n", compSize);
-    printf("+---------------------------------------------------------------+\n");
-    printf("| Space Saved  : %-6.2f%%  [%-10s]                          |\n", reduction, bar);
-    printf("| Ratio        : %-10.2f : 1                                 |\n", ratio);
-    printf("| Rating       : %-10s %-5s                               |\n", verdict, stars);
-    printf("+---------------------------------------------------------------+\n");
-    printf("| Decompressed : %-43s    |\n", decFile);
-    printf("+---------------------------------------------------------------+\n\n");
-}
- 
 static void compressColorImage(const char *inputFile)
 {
     printf("\nCOLOR IMAGE COMPRESSION (DCT)\n");
@@ -319,27 +231,33 @@ static void compressColorImage(const char *inputFile)
     long compSize = totalNZ * 2;
  
     char compFile[MAX_FILENAME];
-    strcpy(compFile, inputFile);
-    char *dot = strrchr(compFile, '.');
-    if (dot) *dot = '\0';
-    strcat(compFile, "_compressed.bmp");
+    char decFile[MAX_FILENAME];
+    if (!buildOutputPath(inputFile,
+                         IMAGE_OUTPUT_DIRECTORY,
+                         "_compressed.bmp",
+                         compFile,
+                         sizeof(compFile)) ||
+        !buildOutputPath(inputFile,
+                         IMAGE_OUTPUT_DIRECTORY,
+                         "_decompressed.bmp",
+                         decFile,
+                         sizeof(decFile)))
+    {
+        printf("Output path is too long.\n");
+        freeColorImage(img);
+        return;
+    }
  
     saveColorImage(compFile, img);
  
-    char decFile[MAX_FILENAME];
-    strcpy(decFile, inputFile);
-    dot = strrchr(decFile, '.');
-    if (dot) *dot = '\0';
-    strcat(decFile, "_decompressed.bmp");
- 
     saveColorImage(decFile, img);
  
-    printResults("COMPRESSION RESULT",
-                 img->hasAlpha ? "RGBA DCT" : "RGB DCT",
-                 compFile,
-                 decFile,
-                 origSize,
-                 compSize);
+    printCompressionReport("COMPRESSION SUMMARY (DCT - LOSSY)",
+                           compFile,
+                           decFile,
+                           origSize,
+                           compSize,
+                           fileSizeInBytes(decFile));
  
     freeColorImage(img);
 }
@@ -356,14 +274,16 @@ static void decompressColorImage(const char *fileName)
       }
  
     char decFile[MAX_FILENAME];
-    strcpy(decFile, fileName);
-    char *dot;
-    dot = strrchr(decFile, '.');
- 
-    if (dot!= NULL) 
-       *dot = '\0';
- 
-    strcat(decFile, "_decompressed.bmp");
+    if (!buildOutputPath(fileName,
+                         IMAGE_OUTPUT_DIRECTORY,
+                         "_decompressed.bmp",
+                         decFile,
+                         sizeof(decFile)))
+    {
+        printf("Output path is too long.\n");
+        freeColorImage(img);
+        return;
+    }
  
     saveColorImage(decFile, img);
  
